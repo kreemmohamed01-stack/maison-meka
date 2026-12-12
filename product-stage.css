@@ -1,11 +1,11 @@
 /* ===================== Maison Meka — product stage (laptop) ===================== */
-/* Drawn by product-stage.js. Below 1025px it is not shown at all and the page
+/* Drawn by product-stage.js. Below 901px it is not shown at all and the page
    from product.css is used as it was. */
 .ps{ display:none; }
 
 @property --tone{ syntax:'<color>'; inherits:true; initial-value:#b9a882; }
 
-@media (min-width:1025px){
+@media (min-width:901px){
   .prod-page .site-header, .prod-page .pp-hero, .prod-page .pp-feats, .prod-page .pp-rel{ display:none; }
   .prod-page .pp{ padding-top:clamp(40px,5vw,72px); padding-bottom:clamp(40px,5vw,72px); }
   .prod-page .pp .pp-rev{ visibility:visible; margin-top:0; }
@@ -225,10 +225,16 @@
   html[dir="rtl"] .ps-series{ left:auto; right:var(--pad); }
   html[dir="rtl"] .ps-fav{ right:auto; left:calc(var(--pad) - 8px); }
 }
-@media (min-width:1025px) and (max-width:1240px){
+@media (min-width:901px) and (max-width:1240px){
   .ps-nav a:nth-child(n+5), .ps-edition{ display:none; }
   .ps-pr{ gap:8px; } .ps-pr small{ font-size:11px; }
   .ps-info{ column-gap:28px; }
+}
+/* small laptops, or a screen scaled up in Windows: the same layout, drawn a
+   little smaller so everything keeps its place */
+@media (min-width:901px) and (max-width:1024px){
+  .ps{ zoom:.88; height:calc(100svh / .88); min-height:560px; }
+  html.has-sale .ps{ height:calc((100svh - var(--sale-h)) / .88); }
 }
 @media (prefers-reduced-motion:reduce){
   .ps, .ps *{ animation:none !important; transition:none !important; }

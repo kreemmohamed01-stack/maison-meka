@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', () => MM_READY.then(() => {
   const first = MM.byId(new URLSearchParams(location.search).get('id'));
   if (!root || !first) return;
 
-  const mq = matchMedia('(min-width:1025px)');
+  const mq = matchMedia('(min-width:901px)');
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let built = false, shownId = first.id;
   mq.addEventListener('change', () => {
