@@ -97,7 +97,7 @@ document.addEventListener('DOMContentLoaded', () => MM_READY.then(() => {
         <div class="ps-tools">
           <a href="search.html" aria-label="${T.search}"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.2"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg></a>
           <a href="wishlist.html" aria-label="${T.fav}">${MM.ICON.heart}</a>
-          <button class="ps-bag" data-a="bag">${MM.ICON.bag}<span>${T.bag}</span><b id="psBagN">0</b></button>
+          <button class="ps-bag" data-a="bag" data-bag-target>${MM.ICON.bag}<span>${T.bag}</span><b id="psBagN">0</b></button>
           <button data-a="menu" aria-label="${T.menu}"><svg viewBox="0 0 24 24"><line x1="3" y1="8" x2="21" y2="8"/><line x1="3" y1="16" x2="21" y2="16"/></svg></button>
         </div>
       </header>
@@ -208,6 +208,7 @@ document.addEventListener('DOMContentLoaded', () => MM_READY.then(() => {
         el.style.transform = `translate3d(${x}px, ${-H * .13 * e + py * 7 * (1 - e)}px, 0) scale(${s})`;
         el.style.opacity = seen * Math.max(0, Math.min(1, (1.5 - a) * 2.4));
         el.style.zIndex = a < .5 ? 3 : 2;
+        el.classList.toggle('now', i === cur);
         el.style.visibility = a > 1.6 ? 'hidden' : '';
       });
       word.style.transform = `translate(-50%,-50%) translate3d(${-px * 22 - (pos - Math.round(pos)) * 90}px, ${-py * 8}px, 0)`;

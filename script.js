@@ -408,6 +408,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const bagTarget = () => [...document.querySelectorAll('#cartBtn, .cart-btn, [data-bag-target]')].find(visible);
   const sourceOf = (tap) => {
     if (!tap || !tap.closest) return null;
+    /* the laptop product page: the piece on show, or its photograph */
+    if (tap.closest('.ps-add')) {
+      const shot = document.querySelector('.ps[data-mode="interior"] img.ps-shot') || document.querySelector('.ps-item.now img');
+      if (visible(shot)) return shot;
+    }
     const card = tap.closest('.pc, .bsc, .rc, .sp-card, .wl-card');
     const img = card
       ? card.querySelector('.mm-sq-img, .wlc-shot img, img')
@@ -422,7 +427,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!from || !bag) return false;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
     const fr = from.getBoundingClientRect(), br = bag.getBoundingClientRect();
-    const size = Math.max(70, Math.min(220, Math.max(fr.width, fr.height)));
+    /* a piece with no background flies as itself, not as a card */
+    const cut = !!from.closest('.ps-item:not(.photo)');
+    const size = cut ? Math.min(380, Math.max(fr.width, fr.height)) : Math.max(70, Math.min(220, Math.max(fr.width, fr.height)));
     const sx = fr.left + fr.width / 2, sy = fr.top + fr.height / 2;
     const ex = br.left + br.width / 2, ey = br.top + br.height / 2;
     const dx = ex - sx, dy = ey - sy;
@@ -439,7 +446,7 @@ document.addEventListener('DOMContentLoaded', () => {
       x.style.cssText = `left:${sx - size / 2}px;top:${sy - size / 2}px;width:${size}px;height:${size}px`;
       const y = document.createElement('div'); y.className = 'fly-y';
       const card = document.createElement('div');
-      card.className = 'fly-card' + (ghost ? ' ghost' : '') + (src ? '' : ' no-img');
+      card.className = 'fly-card' + (ghost ? ' ghost' : '') + (src ? '' : ' no-img') + (cut ? ' cut' : '');
       if (src) {
         const im = document.createElement('img'); im.src = src; im.alt = '';
         card.appendChild(im);
@@ -468,7 +475,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     /* the photo on the card gives a small nod as its copy leaves */
-    (from.closest('.mm-sq, .wlc-shot, .pp-slide') || from).animate(
+    (from.closest('.mm-sq, .wlc-shot, .pp-slide') || (from.classList.contains('ps-shot') ? document.createElement('i') : from)).animate(
       [{ transform: 'scale(1)' }, { transform: 'scale(.95)' }, { transform: 'scale(1)' }],
       { duration: 520, easing: 'cubic-bezier(.3,1.4,.5,1)' });
 
