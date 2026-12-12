@@ -82,7 +82,7 @@ MM_READY.then(() => {
 });
 
 /* ---------- visits: one note per page, read by the dashboard's statistics ---------- */
-MM_READY.then(() => {
+window.mmTrack = () => {
   let vid;
   try {
     vid = localStorage.getItem('mm-vid');
@@ -112,7 +112,8 @@ MM_READY.then(() => {
       ? navigator.sendBeacon(MM_API + '/api/track', new Blob([JSON.stringify(body)], { type: 'application/json' }))
       : fetch(MM_API + '/api/track', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body), keepalive:true });
   } catch {}
-});
+};
+MM_READY.then(() => mmTrack());
 
 /* ---------- the side menu lists the categories set to show in navigation ---------- */
 MM_READY.then(() => {

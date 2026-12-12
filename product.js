@@ -250,6 +250,8 @@ document.addEventListener('DOMContentLoaded', () => MM_READY.then(() => {
     document.body.style.overflow = '';
     show(li);
   };
+  /* the laptop gallery opens its own photos in the same viewer */
+  window.mmLightbox = (list, i, name) => { imgs = list; lb.classList.toggle('single', list.length < 2); openLb(i); $('lbImg').alt = name; };
   $('lbClose').addEventListener('click', closeLb);
   $('lbPrev').addEventListener('click', (e) => { e.stopPropagation(); lbShow(li - 1); });
   $('lbNext').addEventListener('click', (e) => { e.stopPropagation(); lbShow(li + 1); });
@@ -360,7 +362,7 @@ document.addEventListener('DOMContentLoaded', () => MM_READY.then(() => {
     const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
     const star = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></svg>';
     const stars = (n) => '<span class="rv-stars" aria-label="' + n + '/5">' + [1,2,3,4,5].map(i => '<i class="' + (i <= Math.round(n) ? 'on' : '') + '">' + star + '</i>').join('') + '</span>';
-    let list = [];
+    let list = [], pid = p.id;
     box.innerHTML = `
       <div class="rv-head"><h2>${T.title}</h2><div class="rv-sum" id="rvSum"></div></div>
       <div class="rv-wrap">
@@ -420,7 +422,7 @@ document.addEventListener('DOMContentLoaded', () => MM_READY.then(() => {
       const btn = form.querySelector('.rv-send'); btn.disabled = true; msg.textContent = '';
       try {
         const r = await fetch(MM_API + '/api/reviews', { method:'POST', headers:{ 'Content-Type':'application/json' },
-          body: JSON.stringify({ product: p.id, name, rating, text: form.text.value.trim() }) });
+          body: JSON.stringify({ product: pid, name, rating, text: form.text.value.trim() }) });
         const d = await r.json();
         if (!r.ok) throw new Error(d.error);
         list.unshift(d); draw();
@@ -433,7 +435,12 @@ document.addEventListener('DOMContentLoaded', () => MM_READY.then(() => {
     if ('IntersectionObserver' in window) new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { form.classList.add('in'); o.disconnect(); } }, { threshold: .25 }).observe(form);
     else form.classList.add('in');
     form.addEventListener('pointermove', (e) => { const b = form.getBoundingClientRect(); form.style.setProperty('--mx', ((e.clientX - b.left) / b.width * 100) + '%'); form.style.setProperty('--my', ((e.clientY - b.top) / b.height * 100) + '%'); });
-    fetch(MM_API + '/api/reviews?product=' + encodeURIComponent(p.id))
-      .then(r => r.json()).then(d => { if (Array.isArray(d)) { list = d; draw(); } }).catch(() => {});
+    /* called again when the laptop gallery moves to another piece */
+    window.mmReviewsFor = (id) => {
+      pid = id; list = []; draw(); msg.textContent = '';
+      fetch(MM_API + '/api/reviews?product=' + encodeURIComponent(id))
+        .then(r => r.json()).then(d => { if (Array.isArray(d) && pid === id) { list = d; draw(); } }).catch(() => {});
+    };
+    mmReviewsFor(p.id);
   }
 }));
