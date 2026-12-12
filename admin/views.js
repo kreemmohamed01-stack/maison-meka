@@ -26,7 +26,13 @@ const productTags = (p) => {
   return t.join('');
 };
 /* the computed fields the server adds are not sent back */
-const strip = (p) => { const { status, stockTotal, finalPrice, ...rest } = p; return rest; };
+/* _stock: the figures on screen, so the server can tell an edit from a piece
+   that sold in the meantime */
+const strip = (p) => {
+  const { status, stockTotal, finalPrice, ...rest } = p;
+  const list = (l) => (l || []).map(v => ({ name: v.name, stock: Number(v.stock) || 0 }));
+  return { ...rest, _stock: { stock: Number(p.stock) || 0, colors: list(p.colors), sizes: list(p.sizes) } };
+};
 
 const load = async () => { S.data = await api('GET', '/api/admin/state'); UPLOAD_MODE = S.data.settings.uploadMode || 'local'; paintChrome(); };
 
@@ -852,7 +858,7 @@ const Orders = (q) => {
   const st = S.ui.orders = S.ui.orders || { q: '', tab: 'all', limit: 30 };
   const O = S.data.orders;
   view.innerHTML = `
-    <div class="ph"><div><h1>Orders</h1><p>Orders sent from the website's bag. Confirming an order takes its pieces out of stock.</p></div></div>
+    <div class="ph"><div><h1>Orders</h1><p>Orders sent from the website's bag. Pieces leave the stock as soon as an order arrives.</p></div></div>
     <div class="toolbar"><label class="search">${I.search}<input id="oq" placeholder="Search by order number, name or phone…" value="${esc(st.q)}"></label></div>
     <div class="tabs" id="otabs"></div>
     <div class="list" id="olist"></div>`;
@@ -889,11 +895,13 @@ const Orders = (q) => {
         <label class="fld"><span>Status</span><select id="oStatus">${ORDER_STATES.map(s => `<option value="${s}" ${o.status === s ? 'selected' : ''}>${s[0].toUpperCase() + s.slice(1)}</option>`).join('')}</select></label>
       </div>
       <label class="fld" style="margin-top:12px"><span>Note</span><textarea id="oNote">${esc(o.note || '')}</textarea></label>
-      <p class="hint" style="margin-top:8px">Confirmed, shipped or delivered orders take their pieces out of stock; cancelling or returning puts them back.</p>
+      <p class="hint" style="margin-top:8px">The pieces leave the stock as soon as the order arrives; cancelling or returning puts them back.</p>
       <div class="modal-f"><a class="btn" href="https://wa.me/2${esc(String(o.phone).replace(/\D/g, '').replace(/^2/, ''))}" target="_blank">WhatsApp</a><button class="btn btn-green" data-save>Save</button></div>`);
     c.querySelector('[data-x]').onclick = () => modal.close();
     c.querySelector('[data-save]').onclick = async () => {
-      await api('PUT', '/api/admin/orders/' + encodeURIComponent(o.id), { status: $('#oStatus').value, name: $('#oName').value, phone: $('#oPhone').value, city: $('#oCity').value, note: $('#oNote').value });
+      try {
+        await api('PUT', '/api/admin/orders/' + encodeURIComponent(o.id), { status: $('#oStatus').value, name: $('#oName').value, phone: $('#oPhone').value, city: $('#oCity').value, note: $('#oNote').value });
+      } catch (err) { toast(err.message, true); return; }
       modal.close(); await load(); toast('Order updated'); Orders(new URLSearchParams());
     };
   };

@@ -2498,3 +2498,13 @@ html[lang="ar"] .sm-nav-minor li a, html[lang="ar"] .sm-cats li a{ font-weight:7
 .fly-card.cut{ background:none; box-shadow:none; overflow:visible; border-radius:0 !important; }
 .fly-card.cut img{ object-fit:contain; filter:drop-shadow(0 18px 22px rgba(38,30,18,.35)); }
 .fly-card.cut .fly-shine{ display:none; }
+
+/* ===================== out of stock: the red notes ===================== */
+.cdi-short{ display:none; margin-top:8px; font-family:var(--font-sans); font-size:12.5px; line-height:1.45; font-weight:500; color:#b3261e; }
+.cd-item.is-short .cdi-short{ display:block; }
+.cd-item.is-short .cdi-shot{ border-color:#b3261e; }
+.cd-item.shake .cdi-qty{ animation:cdShake .4s; border-color:#b3261e; }
+@keyframes cdShake{ 25%{ transform:translateX(-5px); } 50%{ transform:translateX(5px); } 75%{ transform:translateX(-3px); } }
+.cd-err:not(:empty){ font-size:13px; font-weight:500; color:#b3261e; }
+.cd-order.is-blocked, .cd-shot.is-blocked{ opacity:.45; filter:grayscale(1); box-shadow:none; cursor:not-allowed; }
+.mm-toast.bad, .wl-toast.bad{ background:#b3261e !important; color:#fff !important; border-color:#b3261e; z-index:120; }

@@ -145,7 +145,7 @@ document.addEventListener('DOMContentLoaded', () => MM_READY.then(async () => {
     const add = e.target.closest('.spc-add');
     if (add && !add.disabled) {
       const p = MM.byId(add.closest('.sp-card').dataset.id);
-      if (p) { MM.addToBag(p, 1); MM.toast(p.name + ' added to your bag'); }
+      if (p) { if (!MM.addToBag(p, 1)) return; MM.toast(p.name + ' added to your bag'); }
       add.classList.add('added');
       setTimeout(() => add.classList.remove('added'), 900);
     }

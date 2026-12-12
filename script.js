@@ -126,8 +126,43 @@ document.addEventListener('DOMContentLoaded', () => {
   const liveName = (it) => {
     try { const p = MM.byId(String(it.id).split('::')[0]); return p ? p.name : it.name; } catch { return it.name; }
   };
+  /* ---------- the bag never holds more than the shelf ---------- */
+  const AR = window.MM_LANG === 'ar';
+  const hasStock = () => typeof MM !== 'undefined' && PRODUCTS.length > 0;
+  const capOf = (id, list) => hasStock() ? MM.leftFor(id, list || cartRead()) : Infinity;
+  /* the red line under a piece: sold out since it was added, or too many */
+  const noteOf = (it) => {
+    if (!hasStock() || ownOrder()) return '';
+    const left = capOf(it.id);
+    if (it.qty <= left) return '';
+    return left > 0
+      ? (AR ? `المتوفر ${left} فقط، من فضلك قلّل الكمية.` : `Only ${left} left in stock. Please lower the quantity.`)
+      : (AR ? 'نفدت الكمية. احذف القطعة لإتمام الطلب.' : 'Sold out. Please remove it to place your order.');
+  };
+  /* the pieces of an order just placed are already set aside for this
+     customer, so an empty shelf is not a problem for that same bag */
+  const ownOrder = () => {
+    try {
+      const last = JSON.parse(localStorage.getItem(ORDER_KEY) || 'null');
+      return !!last && JSON.stringify(JSON.parse(last.sig)[0]) === JSON.stringify(cartRead().map(i => [i.id, i.qty])) && Date.now() - (last.at || 0) < 12 * 3600e3 && last;
+    } catch { return false; }
+  };
+  const shortOf = (list) => !hasStock() ? [] : list.filter(i => i.qty > capOf(i.id, list));
+  const BLOCK = AR ? 'لا يمكن إتمام الطلب: راجع القطع المكتوبة بالأحمر.' : 'This order cannot be placed. Please check the pieces marked in red.';
+  /* the order buttons stay closed while anything in the bag is short */
+  const paintBlock = () => {
+    const err = document.getElementById('cdErr');
+    const on = !ownOrder() && shortOf(cartRead()).length > 0;
+    ['cdOrder', 'cdShot'].forEach(k => { const b = document.getElementById(k); if (b) b.classList.toggle('is-blocked', on); });
+    if (err) { err.setAttribute('data-no-i18n', ''); if (on) err.textContent = BLOCK; else if (err.textContent === BLOCK) err.textContent = ''; }
+    return on;
+  };
+  /* today's figures, straight from the server */
+  const freshStock = () => hasStock() && cartRead().length ? MM.refreshStock(cartRead().map(i => i.id)).catch(() => {}) : Promise.resolve();
+  document.addEventListener('mm-stock', () => drawCart());
+
   const itemHTML = (it, i) => `
-    <div class="cd-item" data-id="${it.id}" style="--i:${i}">
+    <div class="cd-item${noteOf(it) ? ' is-short' : ''}" data-id="${it.id}" style="--i:${i}">
       <span class="cdi-shot"><img ${typeof MM !== 'undefined' ? MM.imgAttrs(it.img, '120px') : `src="${it.img}"`} alt="${it.name}" loading="lazy" decoding="async"></span>
       <div class="cdi-body">
         <p class="cdi-name">${liveName(it)}</p>
@@ -144,6 +179,7 @@ document.addEventListener('DOMContentLoaded', () => {
           </span>
           <span class="cdi-price">${money(it.price * it.qty)}</span>
         </div>
+        <p class="cdi-short" data-no-i18n role="alert">${noteOf(it)}</p>
       </div>
       <button class="cdi-drop" aria-label="Remove ${it.name}">
         <svg viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
@@ -238,7 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const r = await fetch((typeof MM_API !== 'undefined' ? MM_API : '') + '/api/orders', { method:'POST', headers:{ 'Content-Type':'application/json' },
       body: JSON.stringify({ coupon: coupon ? coupon.code : '', items: list.map(i => ({ id: i.id, qty: i.qty })) }) });
     const d = await r.json();
-    if (!r.ok) throw new Error(d.error || 'Could not send the order');
+    if (!r.ok) throw Object.assign(new Error(d.error || 'Could not send the order'), { status: r.status });
     try { localStorage.setItem(ORDER_KEY, JSON.stringify({ sig, order: d, at: Date.now(), sent: send })); } catch {}
     return d;
   };
@@ -300,6 +336,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const list = cartRead();
     const err = document.getElementById('cdErr');
     if (!list.length || cooling()) return;       // one tap per order
+    /* a bag already sent once is a new order the second time, so it is checked too */
+    const own = ownOrder();
+    if ((!own || own.sent) && shortOf(list).length) {
+      err.textContent = BLOCK;
+      const first = shortOf(list)[0];
+      MM.warn(`${liveName(first)}: ${MM.stockNote(capOf(first.id, list))}`);
+      return;
+    }
     startCool();
     err.textContent = '';
     const igWin = window.open('about:blank', '_blank');
@@ -340,19 +384,28 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (ex) {
       if (igWin) igWin.close();
       stopCool();                                  // nothing was sent — they may try again
-      err.textContent = ex.message;
+      err.textContent = ex.status === 409 && AR ? BLOCK : ex.message;
+      if (ex.status === 409) freshStock();
     }
   };
   const shotBtn = document.getElementById('cdShot');
   if (shotBtn) shotBtn.addEventListener('click', async () => {
     const list = cartRead();
-    if (!list.length || !window.mmOrderImage) return;
+    if (!list.length || !window.mmOrderImage || paintBlock()) return;
     const label = shotBtn.querySelector('span'), was = label.textContent;
     label.textContent = '…'; shotBtn.disabled = true;
     try {
       /* the order is recorded first, so its number is printed on the photo */
       let orderId = '';
-      try { orderId = (await ensureOrder(list)).id; } catch (e) { console.error(e); }
+      try { orderId = (await ensureOrder(list)).id; }
+      catch (e) {
+        /* refused by the shop: no photo of an order that does not exist */
+        if (e.status === 409) {
+          document.getElementById('cdErr').textContent = AR ? BLOCK : e.message;
+          await freshStock(); label.textContent = was; shotBtn.disabled = false; return;
+        }
+        console.error(e);
+      }
       await window.mmOrderImage(...photoArgs(list, orderId));
     } catch (e) { console.error(e); }
     label.textContent = was; shotBtn.disabled = false;
@@ -369,6 +422,7 @@ document.addEventListener('DOMContentLoaded', () => {
     cdItems.innerHTML = list.map(itemHTML).join('');
     document.getElementById('cdCount').textContent    = pieces;
     paintTotals(sub);
+    paintBlock();
     if (coupon) applyCoupon(coupon.code, true);
     else if (typeof tryAuto === 'function') tryAuto();
 
@@ -521,6 +575,7 @@ document.addEventListener('DOMContentLoaded', () => {
     add(item, qty = 1) {
       const list = cartRead();
       const have = list.find(i => i.id === item.id);
+      if ((have ? have.qty : 0) + qty > capOf(item.id, list)) return false;
       if (have) have.qty += qty;
       else list.push({ ...item, qty });
       cartWrite(list);
@@ -533,12 +588,12 @@ document.addEventListener('DOMContentLoaded', () => {
         badge.classList.remove('bump'); void badge.offsetWidth; badge.classList.add('bump');
       }
     },
-    open() { setMenu(false); drawCart(); setCart(true); }
+    open() { setMenu(false); drawCart(); setCart(true); freshStock(); }
   };
 
   drawCart();
   // opening the bag closes the menu, so the two never sit open together
-  cartBtn.addEventListener('click', () => { setMenu(false); drawCart(); setCart(true); });
+  cartBtn.addEventListener('click', () => { setMenu(false); drawCart(); setCart(true); freshStock(); });
   cartOverlay.addEventListener('click', () => setCart(false));
   cartClose.addEventListener('click', () => setCart(false));
 
@@ -559,6 +614,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const step = e.target.closest('.cdi-step');
     if (step) {
+      /* one more than the shelf holds: refused, with the reason in red */
+      if (Number(step.dataset.step) > 0 && item.qty + 1 > capOf(id, list)) {
+        const left = capOf(id, list), p = row.querySelector('.cdi-short');
+        p.textContent = noteOf(item) || MM.stockNote(left);
+        row.classList.remove('shake'); void row.offsetWidth; row.classList.add('is-short', 'shake');
+        return;
+      }
       item.qty += Number(step.dataset.step);
       if (item.qty < 1) {
         row.classList.add('leaving');
@@ -566,13 +628,14 @@ document.addEventListener('DOMContentLoaded', () => {
         setTimeout(drawCart, 420);
       } else {
         cartWrite(list);
+        if (row.classList.contains('is-short') || shortOf(list).length) { drawCart(); return; }
         // only the two figures change, so the row is not redrawn under the cursor
         row.querySelector('.cdi-num').textContent   = item.qty;
         row.querySelector('.cdi-price').textContent = money(item.price * item.qty);
         const pieces = list.reduce((s, i) => s + i.qty, 0);
         const sub    = list.reduce((s, i) => s + i.price * i.qty, 0);
         document.getElementById('cdCount').textContent    = pieces;
-        paintTotals(sub);
+        paintTotals(sub); paintBlock();
         const badge = document.querySelector('.cart-badge');
         if (badge) badge.textContent = pieces;
       }

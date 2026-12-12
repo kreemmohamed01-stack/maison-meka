@@ -181,19 +181,82 @@ const MM = (() => {
     return true;
   };
 
+  /* ===================== what is on the shelf ===================== */
+  /* "left" comes with the catalogue and is refreshed from the server when the
+     bag opens; null means the piece is not counted. The server checks again
+     on every order, so these figures only guide the customer. */
+  const bagList = () => {
+    try { const l = JSON.parse(localStorage.getItem('mm-cart') || '[]'); return Array.isArray(l) ? l : []; } catch { return []; }
+  };
+  const firstOption = (list) => list.find(v => v.stock) || list[0];
+  const defaultVariant = (p) => {
+    const parts = [p.colors.length && firstOption(p.colors), p.sizes.length && firstOption(p.sizes)].filter(Boolean);
+    return parts.length ? { label: parts.map(v => v.name).join(' / '), display: parts.map(v => v.label || v.name).join(' / '),
+                            price: parts[parts.length - 1].price } : null;
+  };
+  /* the counts a bag line draws from: its colour and size, or the piece itself */
+  const poolsOf = (id) => {
+    const [pid, label = ''] = String(id).split('::');
+    const p = byId(pid);
+    if (!p) return [{ left: 0 }];
+    if (!p.colors.length && !p.sizes.length) return label ? [{ left: 0 }] : [p];
+    const parts = label ? label.split(' / ') : [];
+    const c = p.colors.find(v => parts.includes(v.name)), z = p.sizes.find(v => parts.includes(v.name));
+    if ([c, z].filter(Boolean).length < parts.length) return [{ left: 0 }];
+    return [p.colors.length && (c || firstOption(p.colors)), p.sizes.length && (z || firstOption(p.sizes))].filter(Boolean);
+  };
+  /* the most this line may hold, after the other lines have taken theirs */
+  const leftFor = (id, list = bagList()) => {
+    if (!PRODUCTS.length) return Infinity;
+    const others = list.filter(i => i.id !== id).map(i => [poolsOf(i.id), i.qty]);
+    return Math.min(...poolsOf(id).map(k => k.left == null ? (k.stock === false ? 0 : Infinity)
+      : Math.max(0, k.left - others.reduce((s, [ks, q]) => s + (ks.includes(k) ? q : 0), 0))));
+  };
+  const stockNote = (left, has = 0) => {
+    const ar = window.MM_LANG === 'ar';
+    if (left <= 0) return ar ? 'نفدت الكمية، هذه القطعة غير متوفرة حالياً.' : 'Sold out. This piece is not available right now.';
+    const base = ar ? `هذا آخر المتوفر في المخزون: ${left} فقط.` : `That is all we have: only ${left} in stock.`;
+    return has ? base + (ar ? ` لديك ${has} في الحقيبة.` : ` You already have ${has} in your bag.`) : base;
+  };
+  /* asks the server for today's figures and tells the page they changed */
+  const refreshStock = async (ids) => {
+    const want = [...new Set(ids.map(i => String(i).split('::')[0]))];
+    if (!want.length || !PRODUCTS.length) return;
+    const r = await fetch(MM_API + '/api/stock', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ ids: want }) });
+    if (!r.ok) return;
+    (await r.json()).products.forEach(n => {
+      const p = byId(n.id);
+      if (!p) return;
+      p.left = n.left; p.stock = !n.gone && n.stock; p.low = !!n.low;
+      ['colors', 'sizes'].forEach(k => p[k].forEach(v => {
+        const x = n[k].find(y => y.name === v.name);
+        v.left = x ? x.left : 0; v.stock = v.left == null || v.left > 0;
+      }));
+    });
+    document.dispatchEvent(new CustomEvent('mm-stock'));
+  };
+
   /* ---------- the bag — handed to the drawer that script.js owns ---------- */
   /* a variant (colour / size) travels as part of the id, so the server can
      price it and take it out of the right stock */
+  /* returns false, with a red note, when the shelf does not hold that many */
   const addToBag = (p, qty = 1, variant = null) => {
+    if (!variant) variant = defaultVariant(p);
+    const id = variant ? p.id + '::' + variant.label : p.id;
+    const list = bagList(), mine = list.find(i => i.id === id), has = mine ? mine.qty : 0;
+    const left = leftFor(id, list);
+    if (has + qty > left) { warn(stockNote(left, has)); return false; }
     const item = variant
       ? { id:p.id + '::' + variant.label, name:p.name, meta:variant.display || variant.label, price:variant.price, img:thumb(p) }
       : { id:p.id, name:p.name, meta:metaOf(p), price:p.price, img:thumb(p) };
     if (window.mmCart) window.mmCart.add(item, qty);
+    return true;
   };
   const openBag = () => { if (window.mmCart) window.mmCart.open(); };
 
   /* ---------- the small note that slides up after an action ---------- */
   let toastEl, toastTimer;
+  const warn = (msg) => { toast(msg); toastEl.classList.add('bad'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 4200); };
   const toast = (msg, actionLabel, onAction) => {
     if (!toastEl) {
       toastEl = document.createElement('div');
@@ -202,6 +265,7 @@ const MM = (() => {
       toastEl.innerHTML = '<span class="mm-toast-tx"></span><button class="mm-toast-act"></button>';
       document.body.appendChild(toastEl);
     }
+    toastEl.classList.remove('bad');
     toastEl.querySelector('.mm-toast-tx').textContent = msg;
     const act = toastEl.querySelector('.mm-toast-act');
     act.style.display = actionLabel ? '' : 'none';
@@ -296,7 +360,7 @@ const MM = (() => {
 
       const add = e.target.closest('.pc-add');
       if (add && !add.disabled) {
-        addToBag(p, 1);
+        if (!addToBag(p, 1)) return;
         add.classList.add('added');
         add.querySelector('.pc-add-ic').innerHTML = ICON.check;
         add.querySelector('.pc-add-tx').textContent = 'Added';
@@ -326,6 +390,6 @@ const MM = (() => {
     });
   };
 
-  return { sized, safeHTML, money, catBy, byId, homeCat, status, STATUS_LABEL, esc, wlHas, wlToggle, addToBag, openBag,
+  return { warn, leftFor, stockNote, refreshStock, defaultVariant, sized, safeHTML, money, catBy, byId, homeCat, status, STATUS_LABEL, esc, wlHas, wlToggle, addToBag, openBag,
            toast, ICON, thumb, srcset, imgAttrs, fitStyle, squareImg, cardHTML, wireCards, reveal };
 })();

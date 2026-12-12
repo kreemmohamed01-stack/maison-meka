@@ -117,7 +117,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const add = e.target.closest('.bsc-add');
         if (add && !add.disabled) {
-          MM.addToBag(p, 1);
+          if (!MM.addToBag(p, 1)) return;
           add.classList.add('added');
           add.querySelector('span').textContent = 'Added';
           setTimeout(() => { add.classList.remove('added'); add.querySelector('span').textContent = 'Add to Cart'; }, 1600);

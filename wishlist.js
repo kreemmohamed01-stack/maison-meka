@@ -21,8 +21,18 @@ const wlWrite = (list) => {
 
 /* the bag lives under its own key; pieces added here appear in it on every page */
 const CART_KEY = 'mm-cart';
+/* returns '' when added, or why not: the shelf may be empty or already in the bag */
 const cartAdd = (item) => {
   try {
+    if (typeof MM !== 'undefined' && PRODUCTS.length) {
+      const p = MM.byId(item.id) || PRODUCTS.find(x => x.name === item.name);
+      if (!p) return MM.stockNote(0);
+      const v = MM.defaultVariant(p), id = v ? p.id + '::' + v.label : p.id;
+      item = { ...item, id, meta: v ? v.display : item.meta, price: v ? v.price : p.price };
+      const has = (JSON.parse(localStorage.getItem(CART_KEY) || '[]').find(i => i.id === id) || {}).qty || 0;
+      const left = MM.leftFor(id);
+      if (has + 1 > left) return MM.stockNote(left, has);
+    }
     /* older saves used the product name as the id — the bag fixes it on load */
     const list = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
     const have = list.find(i => i.id === item.id);
@@ -30,6 +40,7 @@ const cartAdd = (item) => {
     else list.push({ id: item.id, name: item.name, meta: item.meta || '', price: Number(item.price) || 0, qty: 1, img: item.img });
     localStorage.setItem(CART_KEY, JSON.stringify(list));
   } catch {}
+  return '';
 };
 
 const wlMoney = (n) => 'EGP ' + Number(n || 0).toLocaleString('en-US');
@@ -48,8 +59,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ---------- the note that slides up on an action ---------- */
   let toastTimer;
-  const say = (msg) => {
+  const say = (msg, bad) => {
     toastTx.textContent = msg;
+    toast.classList.toggle('bad', !!bad);
     toast.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
@@ -135,19 +147,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const add = e.target.closest('.wlc-add');
     if (add) {
+      const item = wlRead().find(i => i.id === id);
+      const no = item ? cartAdd(item) : '';
+      if (no) { say(no, true); return; }
       add.classList.add('added');
       setTimeout(() => add.classList.remove('added'), 900);
-      const item = wlRead().find(i => i.id === id);
-      if (item) { cartAdd(item); if (window.mmFlyToBag) window.mmFlyToBag(); }
+      if (item) { if (window.mmFlyToBag) window.mmFlyToBag(); }
       say(item ? `${item.name} added to your bag` : 'Added to cart');
     }
   });
 
   /* ---------- move everything to the cart ---------- */
   addAll.addEventListener('click', () => {
-    const n = wlRead().length;
-    if (!n) return;
-    wlRead().forEach(cartAdd);
+    if (!wlRead().length) return;
+    const refused = wlRead().map(i => [i.name, cartAdd(i)]).filter(x => x[1]);
+    const n = wlRead().length - refused.length;
+    if (refused.length) { say(`${refused.map(x => x[0]).join(', ')}: ${refused[0][1]}`, true); return; }
     [...grid.querySelectorAll('.wlc-add')].forEach((b, i) => {
       setTimeout(() => {
         b.classList.add('added');

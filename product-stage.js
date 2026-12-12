@@ -142,7 +142,7 @@ document.addEventListener('DOMContentLoaded', () => MM_READY.then(() => {
     let cur = 0, p = first, mode = 'studio', qty = 1, photo = 0, dimsOn = false;
     let pick = { color: first.colors[0] || null, size: first.sizes[0] || null };
     let W = 0, H = 0, pos = 0, vel = 0, target = 0, shift = 0, mx = 0, my = 0, px = 0, py = 0, raf = 0, last = 0;
-    let drag = null, dragged = false;
+    let drag = null, dragged = false, askTimer = 0;
     const mod = (n) => ((n % N) + N) % N;
     const keep = (a, b) => (a && a.src === b.src ? a : b);
 
@@ -374,24 +374,36 @@ document.addEventListener('DOMContentLoaded', () => MM_READY.then(() => {
       document.title = (p.seo && p.seo.title) || `${p.name} | Maison Meka`;
       if (window.mmReviewsFor) mmReviewsFor(p.id);
       if (window.mmTrack) mmTrack();
+      clearTimeout(askTimer); askTimer = setTimeout(() => MM.refreshStock([p.id]).catch(() => {}), 500);
     };
 
     /* ===================== actions ===================== */
     const add = (open) => {
       const c = current();
-      MM.addToBag(p, qty, c.label ? { label: c.label, display: c.display, price: c.price } : null);
+      if (!MM.addToBag(p, qty, c.label ? { label: c.label, display: c.display, price: c.price } : null)) return;
       if (open) { MM.openBag(); return; }
       MM.toast(`${qty > 1 ? qty + ' × ' : ''}${p.name} ${T.toBag}`, T.viewBag, MM.openBag);
       const b = $('psAdd'), s = b.firstElementChild; b.classList.add('done'); s.textContent = T.added;
       setTimeout(() => { b.classList.remove('done'); if (!b.disabled) s.textContent = T.add; }, 1600);
     };
+    /* the counter stops at what is on the shelf, less what the bag already holds */
+    const lineId = () => { const c = current(); return c.label ? p.id + '::' + c.label : p.id; };
+    const inBag = () => { try { return (JSON.parse(localStorage.getItem('mm-cart') || '[]').find(i => i.id === lineId()) || {}).qty || 0; } catch { return 0; } };
+    document.addEventListener('mm-stock', () => {
+      qty = Math.max(1, Math.min(qty, MM.leftFor(lineId()) - inBag()));
+      paintInfo();
+    });
     const ACT = {
       bag: () => MM.openBag(),
       menu: () => document.getElementById('menuToggle').click(),
       prev: () => go(-1), next: () => go(1),
       dims: () => { const on = mode !== 'studio' || !dimsOn; setMode('studio'); setDims(on); },
       less: () => { qty = Math.max(1, qty - 1); $('psQty').textContent = qty; },
-      plus: () => { qty = Math.min(20, qty + 1); $('psQty').textContent = qty; },
+      plus: () => {
+        const left = MM.leftFor(lineId()), has = inBag();
+        if (has + qty + 1 > left) { MM.warn(MM.stockNote(left, has)); return; }
+        qty = Math.min(50, qty + 1); $('psQty').textContent = qty;
+      },
       add: () => add(false), now: () => add(true),
       fav: () => { const on = MM.wlToggle(p); paintFav(); MM.toast(on ? T.saved : T.unsaved, on ? T.view : '', () => { location.href = 'wishlist.html'; }); }
     };
@@ -408,14 +420,14 @@ document.addEventListener('DOMContentLoaded', () => MM_READY.then(() => {
       else if (d.go) goTo(Number(d.go));
       else if (d.photo) { photo = Number(d.photo); setMode('interior'); }
       else if (d.color) {
-        pick.color = p.colors[Number(d.color)]; photo = 0;
+        pick.color = p.colors[Number(d.color)]; photo = 0; qty = 1;
         looks[cur] = keep(looks[cur], lookOf(p, pick.color));
         load(cur); root.style.setProperty('--tone', looks[cur].c);
         paintInfo(); size();
         if (mode === 'interior') paintRoom();
       }
     });
-    info.addEventListener('change', (e) => { if (e.target.id === 'psSize') { pick.size = p.sizes[Number(e.target.value)]; paintPrice(); } });
+    info.addEventListener('change', (e) => { if (e.target.id === 'psSize') { pick.size = p.sizes[Number(e.target.value)]; qty = 1; $('psQty').textContent = 1; paintPrice(); } });
     addEventListener('keydown', (e) => {
       if (!mq.matches || scrollY > innerHeight / 2 || document.body.style.overflow === 'hidden' || e.target.closest?.('input,textarea,select,video')) return;
       if (e.key === 'ArrowRight') go(1);

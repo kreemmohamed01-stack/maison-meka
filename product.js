@@ -117,6 +117,7 @@ document.addEventListener('DOMContentLoaded', () => MM_READY.then(() => {
     const k = b.dataset.k;
     pick[k] = (k === 'color' ? p.colors : p.sizes)[Number(b.dataset.i)];
     drawVariants(); paintPrice();
+    qty = 1; paintQty();
     if (k === 'color') showColorPhotos();
   });
   drawVariants();
@@ -126,17 +127,30 @@ document.addEventListener('DOMContentLoaded', () => MM_READY.then(() => {
   let qty = 1;
   const paintQty = () => { $('qtyN').textContent = qty; };
   $('qtyDown').addEventListener('click', () => { qty = Math.max(1, qty - 1); paintQty(); });
-  $('qtyUp').addEventListener('click',   () => { qty = Math.min(20, qty + 1); paintQty(); });
+  /* the counter stops at what is on the shelf, less what the bag already holds */
+  const lineId = () => { const c = current(); return c.label ? p.id + '::' + c.label : p.id; };
+  const inBag = () => { try { return (JSON.parse(localStorage.getItem('mm-cart') || '[]').find(i => i.id === lineId()) || {}).qty || 0; } catch { return 0; } };
+  $('qtyUp').addEventListener('click', () => {
+    const left = MM.leftFor(lineId()), has = inBag();
+    if (has + qty + 1 > left) { MM.warn(MM.stockNote(left, has)); return; }
+    qty = Math.min(50, qty + 1); paintQty();
+  });
+  document.addEventListener('mm-stock', () => {
+    drawVariants(); paintPrice();
+    qty = Math.max(1, Math.min(qty, MM.leftFor(lineId()) - inBag())); paintQty();
+  });
+  MM.refreshStock([p.id]).catch(() => {});
 
   /* ---------- the bag ---------- */
   const add = (n, open) => {
     const c = current();
-    MM.addToBag(p, n, c.label ? { label: c.label, display: c.display, price: c.price } : null);
-    if (open) { MM.openBag(); return; }
+    if (!MM.addToBag(p, n, c.label ? { label: c.label, display: c.display, price: c.price } : null)) return false;
+    if (open) { MM.openBag(); return true; }
     MM.toast(`${n > 1 ? n + ' × ' : ''}${p.name} added to your bag`, 'VIEW BAG', MM.openBag);
+    return true;
   };
   $('pdAdd').addEventListener('click', () => {
-    add(qty, false);
+    if (!add(qty, false)) return;
     const b = $('pdAdd');
     b.classList.add('added');
     $('pdAddTx').textContent = 'Added to Cart';
@@ -324,7 +338,7 @@ document.addEventListener('DOMContentLoaded', () => MM_READY.then(() => {
     }
     const addBtn = e.target.closest('.rc-add');
     if (addBtn && !addBtn.disabled) {
-      MM.addToBag(r, 1);
+      if (!MM.addToBag(r, 1)) return;
       addBtn.classList.add('added');
       setTimeout(() => addBtn.classList.remove('added'), 1200);
       MM.toast(r.name + ' added to your bag', 'VIEW BAG', MM.openBag);
