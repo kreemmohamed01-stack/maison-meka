@@ -159,7 +159,22 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   /* today's figures, straight from the server */
   const freshStock = () => hasStock() && cartRead().length ? MM.refreshStock(cartRead().map(i => i.id)).catch(() => {}) : Promise.resolve();
-  document.addEventListener('mm-stock', () => drawCart());
+  /* sold-out pieces leave the bag by themselves, with a red note */
+  const dropGone = () => {
+    if (!hasStock() || ownOrder()) return;
+    const list = cartRead(), gone = list.filter(i => MM.leftFor(i.id, [i]) <= 0);
+    if (!gone.length) return;
+    cartWrite(list.filter(i => !gone.includes(i)));
+    MM.warn((AR ? 'اتشال من الحقيبة لأنه خلص: ' : 'Removed from your bag, now sold out: ') + gone.map(liveName).join(AR ? '، ' : ', '));
+  };
+  document.addEventListener('mm-stock', () => { dropGone(); drawCart(); });
+  /* a returning visitor: one check, at most every 5 minutes */
+  addEventListener('load', () => setTimeout(() => {
+    let last = 0; try { last = Number(sessionStorage.getItem('mm-stock-at')) || 0; } catch {}
+    if (!cartRead().length || Date.now() - last < 300000) return;
+    try { sessionStorage.setItem('mm-stock-at', String(Date.now())); } catch {}
+    freshStock();
+  }, 2500));
 
   const itemHTML = (it, i) => `
     <div class="cd-item${noteOf(it) ? ' is-short' : ''}" data-id="${it.id}" style="--i:${i}">
